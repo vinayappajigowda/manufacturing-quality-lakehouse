@@ -1,0 +1,32 @@
+# Databricks Asset Bundle: deploys the pipeline, notebooks and job as code.
+#   databricks bundle validate
+#   databricks bundle deploy -t dev        # your personal copy (resources prefixed with [dev <you>])
+#   databricks bundle run mql_daily_job -t dev
+bundle:
+  name: manufacturing-quality-lakehouse
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: Unity Catalog catalog (Free Edition default is "workspace")
+    default: workspace
+  schema:
+    description: Schema for all tables
+    default: quality
+  alert_email:
+    description: Address that receives job failure alerts
+    default: vinayappajigowda@gmail.com
+
+targets:
+  dev:
+    mode: development
+    default: true
+    # workspace.host is read from DATABRICKS_HOST or your ~/.databrickscfg profile.
+  prod:
+    mode: production
+    workspace:
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      schema: quality

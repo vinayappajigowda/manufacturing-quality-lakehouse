@@ -1,0 +1,33 @@
+resources:
+  jobs:
+    mql_daily_job:
+      name: mql_daily_job
+      description: Release new batches, refresh the lakehouse, check data quality, refresh the failure analysis.
+      schedule:
+        quartz_cron_expression: "0 30 6 * * ?"
+        timezone_id: Europe/Dublin
+        pause_status: PAUSED  # unpause in the UI once everything works
+      email_notifications:
+        on_failure:
+          - ${var.alert_email}
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+        - name: schema
+          default: ${var.schema}
+      tasks:
+        - task_key: release_batches
+          notebook_task:
+            notebook_path: ../src/notebooks/02_release_batches.py
+        - task_key: refresh_pipeline
+          depends_on: [{ task_key: release_batches }]
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.mql_quality_pipeline.id}
+        - task_key: check_quality
+          depends_on: [{ task_key: refresh_pipeline }]
+          notebook_task:
+            notebook_path: ../src/notebooks/03_check_quality.py
+        - task_key: sensor_analysis
+          depends_on: [{ task_key: check_quality }]
+          notebook_task:
+            notebook_path: ../src/notebooks/05_sensor_analysis.py

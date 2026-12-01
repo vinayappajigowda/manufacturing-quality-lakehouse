@@ -1,0 +1,8 @@
+line-length = 140
+target-version = "py310"
+[lint]
+select = ["E", "F", "I", "B"]
+ignore = ["E402", "B008"]
+[lint.per-file-ignores]
+"src/notebooks/*.py" = ["F821", "E501"]
+"src/pipelines/*.py" = ["F821"]
