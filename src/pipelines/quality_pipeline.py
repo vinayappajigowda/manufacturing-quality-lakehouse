@@ -13,9 +13,32 @@ import dlt
 from pyspark.sql import functions as F
 
 # The bundle passes its synced source folder so the shared `mql` package can be imported.
-sys.path.append(spark.conf.get("bundle.sourcePath", "."))  # noqa: F821  (spark is injected by the runtime)
+SOURCE_PATH = spark.conf.get("bundle.sourcePath", ".")  # noqa: F821  (spark is injected by the runtime)
+sys.path.append(SOURCE_PATH)
 
-from mql import transforms as T  # noqa: E402
+try:
+    from mql import transforms as T
+except OSError:
+    # Serverless can sometimes list but not read /Workspace files (Errno 5):
+    # copy src/mql to local disk through the Workspace API and import from there.
+    import os
+
+    from databricks.sdk import WorkspaceClient
+    from databricks.sdk.service.workspace import ObjectType
+
+    _w, _dst = WorkspaceClient(), "/tmp/mql_src"
+    _api_src = SOURCE_PATH.removeprefix("/Workspace")
+    for _o in _w.workspace.list(_api_src, recursive=True):
+        _rel = _o.path.removeprefix("/Workspace").removeprefix(_api_src).lstrip("/")
+        if _o.object_type == ObjectType.FILE and _rel.startswith("mql/"):
+            os.makedirs(os.path.dirname(os.path.join(_dst, _rel)), exist_ok=True)
+            with _w.workspace.download(_o.path) as _r, open(os.path.join(_dst, _rel), "wb") as _f:
+                _f.write(_r.read())
+    sys.path.remove(SOURCE_PATH)
+    sys.path.insert(0, _dst)
+    for _m in [m for m in sys.modules if m == "mql" or m.startswith("mql.")]:
+        del sys.modules[_m]
+    from mql import transforms as T
 
 LANDING_PATH = spark.conf.get("mql.landing_path")  # noqa: F821
 

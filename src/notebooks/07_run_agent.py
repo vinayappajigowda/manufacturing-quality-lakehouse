@@ -15,12 +15,38 @@
 
 # COMMAND ----------
 
+# Load the shared code (src/mql) and SOPs (src/sops).
+# Serverless can sometimes list but not read workspace files through /Workspace (OSError Errno 5),
+# so the files are copied to local disk through the Workspace API and imported from there.
 import os
 import sys
 
-sys.path.append(os.path.abspath(".."))
-import mlflow
 from databricks.sdk import WorkspaceClient
+from databricks.sdk.service.workspace import ObjectType
+
+
+def load_project_src(src: str = os.path.abspath(".."), dst: str = "/tmp/mql_src") -> str:
+    w = WorkspaceClient()
+    api_src = src.removeprefix("/Workspace")
+    for obj in w.workspace.list(api_src, recursive=True):
+        rel = obj.path.removeprefix("/Workspace").removeprefix(api_src).lstrip("/")
+        if obj.object_type != ObjectType.FILE or not rel.startswith(("mql/", "sops/")):
+            continue
+        target = os.path.join(dst, rel)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with w.workspace.download(obj.path) as r, open(target, "wb") as f:
+            f.write(r.read())
+    if dst not in sys.path:
+        sys.path.insert(0, dst)
+    return dst
+
+
+SRC = load_project_src()
+print("Project code loaded from", SRC)
+
+# COMMAND ----------
+
+import mlflow
 from pyspark.sql import functions as F
 
 from mql.agent.agent import QualityAgent
